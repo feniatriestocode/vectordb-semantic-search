@@ -183,8 +183,9 @@ These are local-development defaults. Change them before exposing the database a
 - [x] Batch ingestion pipeline
 - [x] Vector index (HNSW / IVFFlat) in `sql/create_index.sql`
 - [x] Reusable search queries in `sql/queries.sql`
-- [ ] Benchmarking (recall and latency, exact vs. indexed search) in `src/benchmark.py`
-- [ ] Search interface / demo notebook
+- [x] Benchmarking (recall and latency, exact vs. indexed search) in `src/benchmark.py`
+- [x] Search interface / demo notebook
+- [ ] Simplier demo with some other use (like types of flowers) for easier showcase
 
 ## Disclaimer
 
