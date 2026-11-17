@@ -1,4 +1,3 @@
-version: '3.8'
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -11,7 +10,13 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./sql/01_init.sql:/docker-entrypoint-initdb.d/init.sql
+      # Creates the MRI table (image_items) the first time the volume is created.
+      # The CelebA table (celeba_items) is created by `python -m src.ingest --dataset celeba`
+      # or `python -m src.init_db --dataset celeba`.
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    # For the large CelebA dataset PostgreSQL's default cache (128MB) is smaller than the vectors.
+    # Uncomment to give it more room (this changes how many page reads become cache hits):
+    # command: ["postgres", "-c", "shared_buffers=1GB", "-c", "maintenance_work_mem=1GB"]
 
 volumes:
   pgdata:

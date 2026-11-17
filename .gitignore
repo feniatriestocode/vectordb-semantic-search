@@ -16,3 +16,9 @@ pgdata/
 *.dump
 *.py[cod]
 *$py.class
+
+# build artifacts (do not commit)
+build/
+dist/
+# benchmark exports
+*_results_*.csv

@@ -1,25 +1,39 @@
--- File that showcases the creation of the 2 ANN indices available in PGVector: ivfflat and hnsw. 
--- Note that the file itself is not vital to the code running, as SQL is injected into the database via the Python script. 
--- (benchmark.py). However, I decided to keep it here for reference purposes :)
+-- =============================================================================
+-- create_index.sql  --  the two ANN indexes available in pgvector
+-- =============================================================================
+-- Reference file: the notebook creates and drops these same indexes from Python.
+-- Defaults to the MRI table; for CelebA run it with  -v tbl=celeba_items :
+--     docker exec -i pgvector_db psql -U postgres -d vectordb -v tbl=celeba_items < sql/create_index.sql
+-- Index names match the notebook and queries.sql (idx_<table>_ivfflat / idx_<table>_hnsw).
+-- Create ONE index at a time so the planner has no choice about which one to use;
+-- drop it before building the next.
+--
+-- Both use cosine distance (the metric the models are trained with). To serve other
+-- metrics, change the operator class:
+--     vector_cosine_ops  <=>   cosine distance
+--     vector_l2_ops      <->   Euclidean (L2) distance
+--     vector_ip_ops      <#>   negative inner product
+-- =============================================================================
 
--- The creation of the indexes here showcases the different parameters that can be used to create the indices.
--- I use cosine distance as the distance metric for both indices, but someone could use other metrics such as L2 or inner product.
--- <=> Is for the operation of cosine distance, while <#> is for inner product and <-> is for L2 distance.
+\if :{?tbl} \else \set tbl image_items \endif
+\set idx_ivfflat 'idx_' :tbl '_ivfflat'
+\set idx_hnsw 'idx_' :tbl '_hnsw'
 
--- IVFFLAT
-CREATE INDEX items_ivfflat -- name of index
-ON image_items  -- table to create the index on
-USING ivfflat (embedding vector_cosine_ops) 
-WITH (lists = 100); 
+-- IVFFlat: k-means clustering into `lists` cells; search scans `ivfflat.probes` cells.
+-- Rule of thumb: lists = rows / 1000 (at least ~100). Build AFTER the table is loaded.
+CREATE INDEX :idx_ivfflat
+ON :tbl USING ivfflat (embedding vector_cosine_ops)
+WITH (lists = 100);
 
--- Delete index so that the optimizer can choose the other one when one has already ran
-DROP INDEX IF EXISTS items_ivfflat;
+-- Drop it before testing HNSW:
+-- DROP INDEX IF EXISTS :idx_ivfflat;
 
---HSNW
-CREATE INDEX items_hnsw -- name of index
-ON image_items  -- table to create the index on
-USING hnsw (embedding vector_cosine_ops)
-WITH (m = 16, ef_construction = 64); -- m = links, ef_construction = number of candidates to consider 
+-- HNSW: multi-layer proximity graph. m = links per node, ef_construction = build-time
+-- candidate list size; search breadth is set per session with hnsw.ef_search.
+-- For large tables raise maintenance_work_mem first, e.g.  SET maintenance_work_mem = '1GB';
+CREATE INDEX :idx_hnsw
+ON :tbl USING hnsw (embedding vector_cosine_ops)
+WITH (m = 16, ef_construction = 64);
 
--- Delete index so that the optimizer can choose the other one when one has already ran
-DROP INDEX IF EXISTS items_hnsw;
+-- Drop it when finished:
+-- DROP INDEX IF EXISTS :idx_hnsw;

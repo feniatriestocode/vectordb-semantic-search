@@ -1,200 +1,168 @@
-# MRI Semantic Search
+# Vector Search with PostgreSQL + pgvector: MRI (small) and CelebA (large) demos
 
-Semantic search over brain MRI images using **[BiomedCLIP](https://huggingface.co/microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224)** embeddings stored in **PostgreSQL + [pgvector](https://github.com/pgvector/pgvector)**.
+Semantic search over images using CLIP-style embeddings stored in **PostgreSQL + [pgvector](https://github.com/pgvector/pgvector)**. One code base, two dataset configurations:
 
-Images are encoded into 512-dimensional vectors and stored alongside their class label. Because BiomedCLIP embeds images and text into the same space, the same database can be used for image-to-image similarity search and text-to-image search.
+| | `mri` (default) | `celeba` |
+|---|---|---|
+| Purpose | small, domain-specific demo | large-scale, easy-to-read demo |
+| Images | brain MRI, ~5.7k (training set) | face photos, ~163k train images, 50k loaded by default |
+| Labels | 1 class: glioma / meningioma / pituitary / notumor | 6 yes/no attributes: male, young, smiling, eyeglasses, blond_hair, wearing_hat |
+| Model | [BiomedCLIP](https://huggingface.co/microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224) | OpenAI CLIP ViT-B/32 (via open_clip) |
+| Table | `image_items` | `celeba_items` |
 
-> **Status:** work in progress. The database setup, embedding model wrapper and ingestion pipeline are implemented. Vector indexing, query helpers and benchmarking are planned (see [Roadmap](#roadmap)).
+Both models give 512-dimensional, L2-normalised vectors, and both tables live in the same database, so you can switch between datasets at any time. Because the models embed images and text into the same space, every dataset supports image-to-image and text-to-image search.
+
+> This project is for research and educational purposes only. The MRI part is not a medical device and must not be used for diagnosis or clinical decisions. The CelebA part is not an identification system.
 
 ## How it works
 
 ```
- MRI images (data/<class>/<file>)
-          │
-          ▼
- BiomedCLIP image encoder ──► 512-d, L2-normalised vector
-          │
-          ▼
- PostgreSQL + pgvector  (table: image_items)
-          ▲
-          │  cosine distance
- BiomedCLIP text / image encoder ◄── query
+ images ──► CLIP image encoder ──► 512-d, L2-normalised vector ──► PostgreSQL + pgvector (table per dataset)
+                                                                          ▲
+ query image / text ──► same model ──► query vector ──── cosine distance ─┘  (exact scan, IVFFlat or HNSW)
 ```
 
-- Embeddings are **L2-normalised**, so cosine similarity is the intended metric.
-- Ingestion runs in batches of 32 and bulk-inserts with `execute_values`.
-- The model runs on CUDA when available and falls back to CPU.
+Everything that differs between datasets (table, model, labels, folders, test queries, parameter sweeps) is described in **`src/config.py`**. Pick a dataset with the `DATASET` environment variable, the `--dataset` flag of the command-line tools, or the `DATASET` variable in the notebook. The default is `mri`.
 
 ## Repository structure
 
 ```
 .
+├── app.py                 # Streamlit demo (dataset switch, index settings, hybrid filters)
 ├── docker-compose.yml     # pgvector/pgvector:pg16 database
-├── pyproject.toml         # package metadata and dependencies
+├── pyproject.toml
+├── notebooks/
+│   └── benchmark.ipynb    # exact vs IVFFlat vs HNSW, quality, footprint, metrics, scaling
 ├── sql/
-│   ├── init.sql           # enables pgvector, creates image_items
-│   ├── create_index.sql   # (planned) vector index
-│   └── queries.sql        # (planned) example queries
+│   ├── init.sql           # schema of the MRI table   (generated from src/config.py)
+│   ├── init_celeba.sql    # schema of the CelebA table (generated from src/config.py)
+│   ├── create_index.sql   # the two ANN indexes
+│   └── queries.sql        # reference queries; works for both datasets (psql variables)
 └── src/
-    ├── db.py              # psycopg2 connection with pgvector registered
-    ├── embedder.py        # BiomedClipEmbedder (image + text embeddings)
-    ├── ingest.py          # embeds images and loads them into the DB
-    └── benchmark.py       # (planned) search benchmarks
+    ├── config.py          # DatasetConfig: one entry per dataset (add yours here)
+    ├── datasets.py        # reads image files and labels, samples test queries
+    ├── embedder.py        # ClipEmbedder(cfg): images and text -> embeddings
+    ├── ingest.py          # embeds a dataset and loads it into its table
+    ├── init_db.py         # creates / resets the table of a dataset
+    ├── search.py          # index building, k-NN queries, label-quality metrics
+    └── db.py              # psycopg2 connection with pgvector registered
 ```
 
 ## Database schema
 
+The schema is generated from the config, so it never drifts from the code. `python -m src.init_db --dataset <name> --print` prints it.
+
 ```sql
-CREATE TABLE image_items (
-    id         SERIAL PRIMARY KEY,
-    image_name VARCHAR(255) NOT NULL,   -- image filename
-    category   VARCHAR(100) NOT NULL,   -- class label (parent folder name)
-    embedding  vector(512)  NOT NULL,   -- BiomedCLIP embedding
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
+-- mri                                   -- celeba
+CREATE TABLE image_items (               CREATE TABLE celeba_items (
+    id SERIAL PRIMARY KEY,                   id SERIAL PRIMARY KEY,
+    image_name VARCHAR(255) NOT NULL,        image_name VARCHAR(255) NOT NULL,
+    category VARCHAR(100) NOT NULL,          male BOOLEAN NOT NULL,
+    embedding vector(512) NOT NULL,          young BOOLEAN NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now()     smiling BOOLEAN NOT NULL,
+);                                           eyeglasses BOOLEAN NOT NULL,
+                                             blond_hair BOOLEAN NOT NULL,
+                                             wearing_hat BOOLEAN NOT NULL,
+                                             embedding vector(512) NOT NULL,
+                                             created_at TIMESTAMPTZ DEFAULT now()
+                                         );
 ```
 
 ## Getting started
 
 ### Prerequisites
+Python 3.10+, Docker and Docker Compose. A GPU is optional but strongly recommended for CelebA (embedding tens of thousands of images on a CPU takes hours).
 
-- Python 3.10+
-- Docker and Docker Compose
-- A GPU is optional but speeds up ingestion considerably
-
-### 1. Clone and install
-
+### 1. Install
 ```bash
 git clone https://github.com/feniatriestocode/mri-semantic-search.git
 cd mri-semantic-search
-
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e .
-```
-
-Optional development extras (JupyterLab, ipywidgets):
-
-```bash
-pip install -e ".[dev]"
+pip install -e .                 # add ".[dev]" for JupyterLab
 ```
 
 ### 2. Start the database
-
 ```bash
 docker compose up -d
 ```
+This starts PostgreSQL 16 with pgvector on `localhost:5432` (database `vectordb`) and, on first start only, creates the MRI table from `sql/init.sql`. To reset the database completely: `docker compose down -v`.
 
-This starts PostgreSQL 16 with pgvector on `localhost:5432` (database `vectordb`) and runs `sql/init.sql` on first start to create the schema.
+### 3. Get a dataset
+The `data/` directory is git-ignored.
 
-> **Note:** `init.sql` runs only when the data volume is first created, and it drops and recreates `image_items`. To reset the database, run `docker compose down -v` and start it again.
-
-### 3. Add your dataset
-
-Place the images under `data/archive/Training/`, with one sub-folder per class:
-
+**MRI** (`DATASET=mri`): a brain-tumour MRI dataset with one folder per class, for example the Kaggle "Brain Tumor MRI Dataset":
 ```
-data/archive/Training/
-├── <class_a>/
-│   ├── img_001.jpg
-│   └── ...
-├── <class_b>/
-│   └── ...
+data/archive/Training/<class>/<image>.jpg      # indexed in the database
+data/archive/Testing/<class>/<image>.jpg       # used as benchmark queries
 ```
 
-Supported formats: `.jpg`, `.jpeg`, `.png`. The sub-folder name is stored as the image's `category`. The `data/` directory is git-ignored. If your dataset lives elsewhere, change `DATA_DIR` in `src/ingest.py`.
+**CelebA** (`DATASET=celeba`): download CelebA from the [official page](https://mmlab.ie.cuhk.edu.hk/projects/CelebA.html) or a Kaggle mirror (the official download link often hits Google Drive quota errors) and unpack it under `data/celeba/`. Both the Kaggle layout (`.csv` files) and the official layout (`.txt` files) are understood, and the images may sit in a nested `img_align_celeba/` folder:
+```
+data/celeba/img_align_celeba/000001.jpg ...
+data/celeba/list_attr_celeba.csv            (or .txt)
+data/celeba/list_eval_partition.csv         (or .txt. If missing, the official split by image number is used)
+```
+Training images (partition 0) are embedded and stored. est images (partition 2) are used as benchmark queries and never enter the table.
 
-### 4. Run ingestion
-
-From the repository root:
-
+### 4. Embed and load
 ```bash
-python -m src.ingest
+python -m src.ingest                                  # MRI (all training images)
+python -m src.ingest --dataset celeba                 # CelebA, random 50,000 train images
+python -m src.ingest --dataset celeba --limit 0       # CelebA, all ~163k train images
+python -m src.ingest --dataset celeba --resume        # continue an interrupted run
+python -m src.ingest --dataset celeba --reset         # drop the table and start over
+```
+Ingestion refuses to run on a non-empty table unless `--resume` or `--reset` ARE PASSED, so images cannot be inserted twice by accident. The first run downloads the model weights from the Hugging Face Hub / OpenAI. If you only need the empty table: `python -m src.init_db --dataset celeba`.
+
+### 5. Explore
+```bash
+streamlit run app.py                    # demo app; pick the dataset in the sidebar (or: DATASET=celeba streamlit run app.py)
+jupyter lab notebooks/benchmark.ipynb   # set DATASET = "mri" or "celeba" in Step 0b
 ```
 
-The first run downloads BiomedCLIP from the Hugging Face Hub. A progress bar shows batch progress.
+The app lets you choose the access method (HNSW, IVFFlat, sequential scan), its parameter, the distance metric, the number of results, and filter by label (hybrid search: vector similarity plus a structured `WHERE`). Build an index in the notebook first, or with `sql/create_index.sql`, to see index plans; without one the database performs a sequential scan.
 
-## Usage
-
-### Generating embeddings
-
-```python
-from src.embedder import BiomedClipEmbedder
-
-embedder = BiomedClipEmbedder()
-
-img_vec  = embedder.embed_image("path/to/scan.jpg")   # list[float], length 512
-text_vec = embedder.embed_text("MRI of a brain tumor")  # list[float], length 512
+For the SQL reference queries:
+```bash
+docker exec -i pgvector_db psql -U postgres -d vectordb < sql/queries.sql              # MRI
+docker exec -i pgvector_db psql -U postgres -d vectordb -v tbl=celeba_items \
+    -v filter="smiling AND eyeglasses" -v labelcol=smiling < sql/queries.sql           # CelebA
 ```
 
-### Example similarity query
+## What the benchmark notebook measures
+- **Part 1:** exact search vs IVFFlat (`probes`) vs HNSW (`ef_search`): latency, recall@5 against exact search, buffers.
+- **Part 2:** label precision@5 against a random baseline, ties vs real misses in recall, storage footprint of the table and each index (and why *Buffers* is not a memory footprint), cosine vs Euclidean vs inner product, text-to-image precision, and scaling of latency and recall with the number of rows.
 
-The `sql/queries.sql` file is not populated yet. As an illustration, a text-to-image search could look like this (`<=>` is pgvector's cosine distance operator):
-
+## Using the code
 ```python
+from src.config import get_config
+from src.embedder import ClipEmbedder
 from src.db import get_connection
-from src.embedder import BiomedClipEmbedder
+from src import search
 
-embedder = BiomedClipEmbedder()
-query_vec = embedder.embed_text("MRI of a brain tumor")
+cfg = get_config("celeba")                     # or "mri"
+embedder = ClipEmbedder(cfg)
+vec = embedder.embed_text("a photo of a smiling person wearing eyeglasses")   # or embed_image("photo.jpg")
 
-conn = get_connection()
-cur = conn.cursor()
-cur.execute(
-    """
-    SELECT image_name, category, embedding <=> %s::vector AS distance
-    FROM image_items
-    ORDER BY distance
-    LIMIT 5;
-    """,
-    (query_vec,),
-)
-for row in cur.fetchall():
-    print(row)
+cursor = get_connection().cursor()
+for n in search.knn(cursor, cfg, vec, k=5, filters={"smiling": True}):          # hybrid search
+    print(n.id, round(n.distance, 4), n.labels)
 ```
 
-Passing `embedder.embed_image(...)` instead of `embed_text(...)` gives image-to-image search.
+## Adding another dataset
+Add a `DatasetConfig` to `src/config.py` (table name, model, label columns, text probes) and register it in `DATASETS`. For a "one folder per class" dataset the existing `class_folders` layout works as is. For anything else add a loader to `src/datasets.py`. The schema, ingestion, app and notebook then follow from the config.
 
-## Configuration
-
-Database settings are defined in `src/db.py` (`DB_CONFIG`) and match `docker-compose.yml`:
-
-| Setting  | Value       |
-|----------|-------------|
-| Host     | `localhost` |
-| Port     | `5432`      |
-| Database | `vectordb`  |
-| User     | `postgres`  |
-| Password | `password`  |
-
-These are local-development defaults. Change them before exposing the database anywhere beyond your machine.
+## Database settings
+Defined in `src/db.py` and matching `docker-compose.yml`: host `localhost`, port `5432`, database `vectordb`, user `postgres`, password `password`. These are local-development defaults. Change them before exposing the database anywhere beyond your machine.
 
 ## Tech stack
-
-- [BiomedCLIP](https://huggingface.co/microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224) via [open_clip](https://github.com/mlfoundations/open_clip)
-- PyTorch / torchvision
-- PostgreSQL 16 + pgvector
-- psycopg2, NumPy, pandas, Pillow, tqdm, matplotlib
-
-## Roadmap
-
-- [x] Database schema and Docker setup
-- [x] BiomedCLIP embedder (image, batch and text)
-- [x] Batch ingestion pipeline
-- [x] Vector index (HNSW / IVFFlat) in `sql/create_index.sql`
-- [x] Reusable search queries in `sql/queries.sql`
-- [ ] Benchmarking (recall and latency, exact vs. indexed search) in `src/benchmark.py`
-- [ ] Search interface / demo notebook
-
-## Disclaimer
-
-This project is for research and educational purposes only. It is not a medical device and must not be used for diagnosis or clinical decision-making.
+[open_clip](https://github.com/mlfoundations/open_clip) (BiomedCLIP, OpenAI CLIP), PyTorch, PostgreSQL 16 + pgvector, psycopg2, Streamlit, NumPy, pandas, Pillow, tqdm, matplotlib.
 
 ## License
-
 No license has been specified yet. Add a `LICENSE` file to clarify how others may use this code.
 
 ## Acknowledgements
-
 - Microsoft Research for [BiomedCLIP](https://huggingface.co/microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224)
-- The [pgvector](https://github.com/pgvector/pgvector) project
+- OpenAI CLIP and the open_clip project
+- The CelebA dataset (Liu et al., ICCV 2015) and the [pgvector](https://github.com/pgvector/pgvector) projectIt

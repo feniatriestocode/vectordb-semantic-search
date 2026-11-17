@@ -1,0 +1,4 @@
+Configuration,Precision@5,Top-1 accuracy
+Exact (seq scan),0.8420000000000001,0.89
+IVFFlat probes=10,0.8420000000000001,0.89
+HNSW ef_search=40,0.8420000000000001,0.89
