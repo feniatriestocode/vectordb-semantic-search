@@ -37,7 +37,7 @@ Everything that differs between datasets (table, model, labels, folders, test qu
 │   ├── init.sql           # schema of the MRI table   (generated from src/config.py)
 │   ├── init_celeba.sql    # schema of the CelebA table (generated from src/config.py)
 │   ├── create_index.sql   # the two ANN indexes
-│   └── queries.sql        # reference queries; works for both datasets (psql variables)
+│   └── queries.sql        # reference queries. works for both datasets (psql variables)
 └── src/
     ├── config.py          # DatasetConfig: one entry per dataset (add yours here)
     ├── datasets.py        # reads image files and labels, samples test queries
@@ -60,12 +60,12 @@ CREATE TABLE image_items (               CREATE TABLE celeba_items (
     category VARCHAR(100) NOT NULL,          male BOOLEAN NOT NULL,
     embedding vector(512) NOT NULL,          young BOOLEAN NOT NULL,
     created_at TIMESTAMPTZ DEFAULT now()     smiling BOOLEAN NOT NULL,
-);                                           eyeglasses BOOLEAN NOT NULL,
+)                                           eyeglasses BOOLEAN NOT NULL,
                                              blond_hair BOOLEAN NOT NULL,
                                              wearing_hat BOOLEAN NOT NULL,
                                              embedding vector(512) NOT NULL,
                                              created_at TIMESTAMPTZ DEFAULT now()
-                                         );
+                                         )
 ```
 
 ## Getting started
@@ -117,11 +117,11 @@ Ingestion refuses to run on a non-empty table unless `--resume` or `--reset` ARE
 
 ### 5. Explore
 ```bash
-streamlit run app.py                    # demo app; pick the dataset in the sidebar (or: DATASET=celeba streamlit run app.py)
+streamlit run app.py                    # demo app. Pick the dataset in the sidebar (or: DATASET=celeba streamlit run app.py)
 jupyter lab notebooks/benchmark.ipynb   # set DATASET = "mri" or "celeba" in Step 0b
 ```
 
-The project lets you choose the access method (HNSW, IVFFlat, sequential scan), its parameter, the distance metric, the number of results, and filter by label (hybrid search: vector similarity plus a structured `WHERE`). Build an index in the notebook first, or with `sql/create_index.sql`, to see index plans; without one the database performs a sequential scan.
+The project lets you choose the access method (HNSW, IVFFlat, sequential scan), its parameter, the distance metric, the number of results, and filter by label (hybrid search: vector similarity plus a structured `WHERE`). Build an index in the notebook first, or with `sql/create_index.sql`, to see index plans. without one the database performs a sequential scan.
 
 For the SQL reference queries:
 ```bash
