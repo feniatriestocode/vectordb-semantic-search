@@ -97,7 +97,7 @@ data/archive/Training/<class>/<image>.jpg      # indexed in the database
 data/archive/Testing/<class>/<image>.jpg       # used as benchmark queries
 ```
 
-**CelebA** (`DATASET=celeba`): download CelebA from the [official page](https://mmlab.ie.cuhk.edu.hk/projects/CelebA.html) or a Kaggle mirror (the official download link often hits Google Drive quota errors) and unpack it under `data/celeba/`. Both the Kaggle layout (`.csv` files) and the official layout (`.txt` files) are understood, and the images may sit in a nested `img_align_celeba/` folder:
+**CelebA** (`DATASET=celeba`): download CelebA from the [official page](https://mmlab.ie.cuhk.edu.hk/projects/CelebA.html) and unpack it under `data/celeba/`:
 ```
 data/celeba/img_align_celeba/000001.jpg ...
 data/celeba/list_attr_celeba.csv            (or .txt)
@@ -121,7 +121,7 @@ streamlit run app.py                    # demo app. Pick the dataset in the side
 jupyter lab notebooks/benchmark.ipynb   # set DATASET = "mri" or "celeba" in Step 0b
 ```
 
-The project lets you choose the access method (HNSW, IVFFlat, sequential scan), its parameter, the distance metric, the number of results, and filter by label (hybrid search: vector similarity plus a structured `WHERE`). Build an index in the notebook first, or with `sql/create_index.sql`, to see index plans. without one the database performs a sequential scan.
+The project lets anyone choose the access method (HNSW, IVFFlat, sequential scan), its parameter, the distance metric, the number of results, and filter by label (hybrid search: vector similarity plus a structured `WHERE`). Build an index in the notebook first, or with `sql/create_index.sql`, to see index plans. without one the database simply performs a plain sequential scan.
 
 For the SQL reference queries:
 ```bash
@@ -130,7 +130,8 @@ docker exec -i pgvector_db psql -U postgres -d vectordb -v tbl=celeba_items \
     -v filter="smiling AND eyeglasses" -v labelcol=smiling < sql/queries.sql           # CelebA
 ```
 
-## What the benchmark notebook measures
+## What the benchmark notebook measures (core part of the assignment and "results" section in report):
+
 - **Part 1:** exact search vs IVFFlat (`probes`) vs HNSW (`ef_search`): latency, recall@5 against exact search, buffers.
 - **Part 2:** label precision@5 against a random baseline, ties vs real misses in recall, storage footprint of the table and each index (and why *Buffers* is not a memory footprint), cosine vs Euclidean vs inner product, text-to-image precision, and scaling of latency and recall with the number of rows.
 
