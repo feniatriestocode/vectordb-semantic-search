@@ -1,4 +1,4 @@
-# Vector Search with PostgreSQL + pgvector: MRI (small) and CelebA (large) demos
+# Vector Search with PostgreSQL and pgvector: MRI (small) and CelebA (large) demos
 
 Semantic search over images using CLIP-style embeddings stored in **PostgreSQL + [pgvector](https://github.com/pgvector/pgvector)**. One code base, two dataset configurations:
 
