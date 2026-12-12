@@ -1,7 +1,0 @@
-Metric,Index,Recall@5,Latency (ms),Buffers,Build (s),Size (MB)
-cosine,ivfflat (10),0.998,0.55905,283.45,0.42,15.14
-cosine,hnsw (40),0.998,0.3545399999999999,369.7,1.18,14.1
-l2,ivfflat (10),0.996,0.58573,280.13,0.34,15.13
-l2,hnsw (40),0.998,0.43306,365.98,1.33,14.1
-inner_product,ivfflat (10),0.998,0.54662,278.75,0.48,15.11
-inner_product,hnsw (40),0.998,0.38534,362.9,1.21,14.1
