@@ -10,7 +10,7 @@ Semantic search over images using CLIP-style embeddings stored in **PostgreSQL +
 | Model | [BiomedCLIP](https://huggingface.co/microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224) | OpenAI CLIP ViT-B/32 (via open_clip) |
 | Table | `image_items` | `celeba_items` |
 
-Both models give 512-dimensional, L2-normalised vectors, and both tables live in the same database, so you can switch between datasets at any time. Because the models embed images and text into the same space, every dataset supports image-to-image and text-to-image search.
+Both models give 512-dimensional, L2-normalised vectors, and both tables live in the same database, so anyone trying the code can easily switch between datasets at any time. Because the models embed images and text into the same space, every dataset supports image-to-image and text-to-image search.
 
 > This project is created for the scope of the Advanced Databases class (E-CE_U_177), in the University of Thessaly. Fall semester 2026
 
