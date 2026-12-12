@@ -12,7 +12,7 @@ Semantic search over images using CLIP-style embeddings stored in **PostgreSQL +
 
 Both models give 512-dimensional, L2-normalised vectors, and both tables live in the same database, so anyone trying the code can easily switch between datasets at any time. The models embed images and text into the same space so every dataset supports image-to-image and text-to-image search.
 
-> This project is created for the scope of the Advanced Databases class (E-CE_U_177), in the University of Thessaly. Fall semester 2026
+> This project is created for the scope of the Advanced Databases class (E-CE_U_177), in the Electrical and Computer Engineering department at the University of Thessaly. Fall semester 2026
 
 ## How does it work?
 
