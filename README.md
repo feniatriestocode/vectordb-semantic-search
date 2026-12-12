@@ -67,6 +67,8 @@ CREATE TABLE image_items (               CREATE TABLE celeba_items (
                                              created_at TIMESTAMPTZ DEFAULT now()
                                          )
 ```
+![Entity Relations diagram][https://github.com/feniatriestocode/vectordb-semantic-search/blob/master/report/erd.png]
+
 
 ## Getting started
 
