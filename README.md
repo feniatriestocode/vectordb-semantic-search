@@ -75,7 +75,7 @@ To run the code, the user should have Python 3.10+, Docker and Docker Compose in
 
 ### 1. Install
 ```bash
-git clone https://github.com/feniatriestocode/mri-semantic-search.git
+git clone https://github.com/feniatriestocode/vectordb-semantic-search.git
 cd mri-semantic-search
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
