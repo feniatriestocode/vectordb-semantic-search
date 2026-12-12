@@ -5,7 +5,7 @@ Semantic search over images using CLIP-style embeddings stored in **PostgreSQL +
 | | `mri` (default) | `celeba` |
 |---|---|---|
 | Purpose | small, domain-specific demo | large-scale, easy-to-read demo |
-| Images | brain MRI, ~5.7k (training set) | face photos, ~163k train images, 50k loaded by default |
+| Images | brain MRI, 5.7k (training set) | face photos, 163k train images, 50k loaded by default |
 | Labels | 1 class: glioma / meningioma / pituitary / notumor | 6 yes/no attributes: male, young, smiling, eyeglasses, blond_hair, wearing_hat |
 | Model | [BiomedCLIP](https://huggingface.co/microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224) | OpenAI CLIP ViT-B/32 (via open_clip) |
 | Table | `image_items` | `celeba_items` |
