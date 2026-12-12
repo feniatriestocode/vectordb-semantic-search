@@ -12,9 +12,9 @@ Semantic search over images using CLIP-style embeddings stored in **PostgreSQL +
 
 Both models give 512-dimensional, L2-normalised vectors, and both tables live in the same database, so you can switch between datasets at any time. Because the models embed images and text into the same space, every dataset supports image-to-image and text-to-image search.
 
-> This project is for research and educational purposes only. The MRI part is not a medical device and must not be used for diagnosis or clinical decisions. The CelebA part is not an identification system.
+> This project is created for the scope of the Advanced Databases class (E-CE_U_177), in the University of Thessaly. Fall semester 2026
 
-## How it works
+## How does it work?
 
 ```
  images ──► CLIP image encoder ──► 512-d, L2-normalised vector ──► PostgreSQL + pgvector (table per dataset)
@@ -22,7 +22,7 @@ Both models give 512-dimensional, L2-normalised vectors, and both tables live in
  query image / text ──► same model ──► query vector ──── cosine distance ─┘  (exact scan, IVFFlat or HNSW)
 ```
 
-Everything that differs between datasets (table, model, labels, folders, test queries, parameter sweeps) is described in **`src/config.py`**. Pick a dataset with the `DATASET` environment variable, the `--dataset` flag of the command-line tools, or the `DATASET` variable in the notebook. The default is `mri`.
+Everything that differs between datasets (table, model, labels, folders, test queries, parameter sweeps) is described in a configuration file ( **`src/config.py`**). The user can pick a dataset with the `DATASET` environment variable, the `--dataset` flag of the command-line tools, or the `DATASET` variable in the notebook. The default is `mri`.
 
 ## Repository structure
 
@@ -71,7 +71,7 @@ CREATE TABLE image_items (               CREATE TABLE celeba_items (
 ## Getting started
 
 ### Prerequisites
-Python 3.10+, Docker and Docker Compose. A GPU is optional but strongly recommended for CelebA (embedding tens of thousands of images on a CPU takes hours).
+To run the code, the user should have Python 3.10+, Docker and Docker Compose installed. A GPU is optional but **strongly recommended** for CelebA (embedding tens of thousands of images on a CPU takes hours!).
 
 ### 1. Install
 ```bash
@@ -91,7 +91,7 @@ This starts PostgreSQL 16 with pgvector on `localhost:5432` (database `vectordb`
 ### 3. Get a dataset
 The `data/` directory is git-ignored.
 
-**MRI** (`DATASET=mri`): a brain-tumour MRI dataset with one folder per class, for example the Kaggle "Brain Tumor MRI Dataset":
+**MRI** (`DATASET=mri`): a brain-tumour MRI dataset with one folder per class, for example the Kaggle "Brain Tumor MRI Dataset": [kaggle](https://www.kaggle.com/datasets/masoudnickparvar/brain-tumor-mri-dataset)
 ```
 data/archive/Training/<class>/<image>.jpg      # indexed in the database
 data/archive/Testing/<class>/<image>.jpg       # used as benchmark queries
@@ -103,7 +103,7 @@ data/celeba/img_align_celeba/000001.jpg ...
 data/celeba/list_attr_celeba.csv            (or .txt)
 data/celeba/list_eval_partition.csv         (or .txt. If missing, the official split by image number is used)
 ```
-Training images (partition 0) are embedded and stored. est images (partition 2) are used as benchmark queries and never enter the table.
+Training images (partition 0) are embedded and stored. test images (partition 2) are used as benchmark queries and **never** enter the table.
 
 ### 4. Embed and load
 ```bash
@@ -113,7 +113,7 @@ python -m src.ingest --dataset celeba --limit 0       # CelebA, all ~163k train 
 python -m src.ingest --dataset celeba --resume        # continue an interrupted run
 python -m src.ingest --dataset celeba --reset         # drop the table and start over
 ```
-Ingestion refuses to run on a non-empty table unless `--resume` or `--reset` ARE PASSED, so images cannot be inserted twice by accident. The first run downloads the model weights from the Hugging Face Hub / OpenAI. If you only need the empty table: `python -m src.init_db --dataset celeba`.
+Ingestion refuses to run on a non-empty table unless `--resume` or `--reset` ARE PASSED, so images **cannot be inserted twice by accident**. The first run downloads the model weights from the Hugging Face Hub / OpenAI. If the user only needs the empty table: `python -m src.init_db --dataset celeba`.
 
 ### 5. Explore
 ```bash
@@ -121,7 +121,7 @@ streamlit run app.py                    # demo app; pick the dataset in the side
 jupyter lab notebooks/benchmark.ipynb   # set DATASET = "mri" or "celeba" in Step 0b
 ```
 
-The app lets you choose the access method (HNSW, IVFFlat, sequential scan), its parameter, the distance metric, the number of results, and filter by label (hybrid search: vector similarity plus a structured `WHERE`). Build an index in the notebook first, or with `sql/create_index.sql`, to see index plans; without one the database performs a sequential scan.
+The project lets you choose the access method (HNSW, IVFFlat, sequential scan), its parameter, the distance metric, the number of results, and filter by label (hybrid search: vector similarity plus a structured `WHERE`). Build an index in the notebook first, or with `sql/create_index.sql`, to see index plans; without one the database performs a sequential scan.
 
 For the SQL reference queries:
 ```bash
@@ -149,20 +149,18 @@ cursor = get_connection().cursor()
 for n in search.knn(cursor, cfg, vec, k=5, filters={"smiling": True}):          # hybrid search
     print(n.id, round(n.distance, 4), n.labels)
 ```
+The project is meant to be assessed through the demo (app.py) and the notebook (benchnmark.ipynb). The results in the report and powerpoint that follow this repository are based on the output in these two pieces of code. 
 
 ## Adding another dataset
 Add a `DatasetConfig` to `src/config.py` (table name, model, label columns, text probes) and register it in `DATASETS`. For a "one folder per class" dataset the existing `class_folders` layout works as is. For anything else add a loader to `src/datasets.py`. The schema, ingestion, app and notebook then follow from the config.
 
 ## Database settings
-Defined in `src/db.py` and matching `docker-compose.yml`: host `localhost`, port `5432`, database `vectordb`, user `postgres`, password `password`. These are local-development defaults. Change them before exposing the database anywhere beyond your machine.
+Defined in `src/db.py` and matching `docker-compose.yml`: host `localhost`, port `5432`, database `vectordb`, user `postgres`, password `password`. These are local-development defaults!!
 
 ## Tech stack
 [open_clip](https://github.com/mlfoundations/open_clip) (BiomedCLIP, OpenAI CLIP), PyTorch, PostgreSQL 16 + pgvector, psycopg2, Streamlit, NumPy, pandas, Pillow, tqdm, matplotlib.
 
-## License
-No license has been specified yet. Add a `LICENSE` file to clarify how others may use this code.
-
-## Acknowledgements
+## About the models
 - Microsoft Research for [BiomedCLIP](https://huggingface.co/microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224)
 - OpenAI CLIP and the open_clip project
 - The CelebA dataset (Liu et al., ICCV 2015) and the [pgvector](https://github.com/pgvector/pgvector) projectIt
